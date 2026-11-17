@@ -32,8 +32,8 @@ public sealed class AlpacaService : IDisposable
     public AlpacaService()
     {
         // Read paper API keys from environment variables (never hard-code keys).
-        var keyId = Environment.GetEnvironmentVariable("APCA_API_KEY_ID");
-        var secret = Environment.GetEnvironmentVariable("APCA_API_SECRET_KEY");
+        var keyId = ReadSetting("APCA_API_KEY_ID");
+        var secret = ReadSetting("APCA_API_SECRET_KEY");
         if (string.IsNullOrWhiteSpace(keyId) || string.IsNullOrWhiteSpace(secret))
         {
             return;
@@ -42,6 +42,18 @@ public sealed class AlpacaService : IDisposable
         var key = new SecretKey(keyId, secret);
         _trading = Alpaca.Markets.Environments.Paper.GetAlpacaTradingClient(key);
         _data = Alpaca.Markets.Environments.Paper.GetAlpacaDataClient(key);
+    }
+
+    // A terminal or Visual Studio opened before `setx` ran won't see the new variables,
+    // so on Windows fall back to the saved user-level value.
+    private static string? ReadSetting(string name)
+    {
+        var value = Environment.GetEnvironmentVariable(name);
+        if (string.IsNullOrWhiteSpace(value) && OperatingSystem.IsWindows())
+        {
+            value = Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.User);
+        }
+        return value?.Trim();
     }
 
     public bool HasKeys => _trading is not null && _data is not null;

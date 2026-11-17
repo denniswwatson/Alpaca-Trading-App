@@ -9,8 +9,20 @@ using Alpaca.Markets;
 string[] watchlist = { "SPY", "AAPL", "MSFT", "BND" };
 
 // Read paper API keys from environment variables (never hard-code keys).
-var keyId = Environment.GetEnvironmentVariable("APCA_API_KEY_ID");
-var secret = Environment.GetEnvironmentVariable("APCA_API_SECRET_KEY");
+// A terminal or Visual Studio opened before `setx` ran won't see new variables,
+// so on Windows fall back to the saved user-level value.
+static string? ReadSetting(string name)
+{
+    var value = Environment.GetEnvironmentVariable(name);
+    if (string.IsNullOrWhiteSpace(value) && OperatingSystem.IsWindows())
+    {
+        value = Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.User);
+    }
+    return value?.Trim();
+}
+
+var keyId = ReadSetting("APCA_API_KEY_ID");
+var secret = ReadSetting("APCA_API_SECRET_KEY");
 if (string.IsNullOrWhiteSpace(keyId) || string.IsNullOrWhiteSpace(secret))
 {
     Console.WriteLine("Set APCA_API_KEY_ID and APCA_API_SECRET_KEY to your PAPER account keys first.");
