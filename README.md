@@ -27,6 +27,25 @@ It is hard-wired to **paper trading** (fake money).
 3. **Watchlist:** shows the last price and 20/50-day moving averages (edit `watchlist` in Program.cs)
 4. **Paper order:** places a market order with fake money after you type YES
 
+## Web dashboard
+
+There is also a Blazor web dashboard in the `Dashboard/` folder. It uses the same paper keys.
+
+```
+cd Dashboard
+dotnet run
+```
+
+Then open http://localhost:5080. In Visual Studio, set **AlpacaDashboard** as the startup project.
+
+The dashboard shows:
+- Account tiles (equity, today's change, cash, buying power) and market open/closed status
+- Positions with profit/loss
+- Watchlist with last price, 20/50-day averages, trend, and a 50-day sparkline (add or remove symbols in the page)
+- A paper market order form with a confirm step
+- Your 10 most recent orders
+- A Refresh button and optional 30-second auto-refresh
+
 ## Notes
 
 - Uses the free IEX data feed, so it works on Alpaca's free plan.

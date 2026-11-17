@@ -1,0 +1,431 @@
+@page "/"
+@implements IDisposable
+@inject AlpacaService Alpaca
+
+<PageTitle>Alpaca Dashboard (Paper)</PageTitle>
+
+<header class="topbar">
+    <div class="brand">
+        <h1>Alpaca Dashboard</h1>
+        <span class="badge paper">PAPER</span>
+    </div>
+    <div class="topbar-right">
+        @if (clock is not null)
+        {
+            <span class="badge @(clock.IsOpen ? "open" : "closed")">
+                @(clock.IsOpen
+                    ? $"Market open · closes {clock.NextCloseLocal:t}"
+                    : $"Market closed · opens {clock.NextOpenLocal:ddd MMM d h:mm tt}")
+            </span>
+        }
+        <label class="toggle">
+            <input type="checkbox" @bind="autoRefresh" @bind:after="OnAutoRefreshChanged" />
+            Auto-refresh (30s)
+        </label>
+        <button class="btn" @onclick="RefreshAllAsync" disabled="@loading">
+            @(loading ? "Refreshing…" : "Refresh")
+        </button>
+    </div>
+</header>
+
+<main>
+    @if (!Alpaca.HasKeys)
+    {
+        <section class="card warn">
+            <h2>API keys not found</h2>
+            <p>Set <code>APCA_API_KEY_ID</code> and <code>APCA_API_SECRET_KEY</code> to your
+               <strong>paper</strong> account keys, then restart the dashboard.</p>
+        </section>
+    }
+    else
+    {
+
+    @if (error is not null)
+    {
+        <div class="alert error">@error</div>
+    }
+
+    @* ---------- Account ---------- *@
+    <section class="tiles">
+        <div class="tile">
+            <div class="label">Equity</div>
+            <div class="value">@Money(account?.Equity)</div>
+            <div class="sub">@account?.AccountNumber @(account is null ? "" : $"({account.Status})")</div>
+        </div>
+        <div class="tile">
+            <div class="label">Today</div>
+            <div class="value @Sign(account?.TodayChange)">@SignedMoney(account?.TodayChange)</div>
+            <div class="sub @Sign(account?.TodayChange)">@Pct(account?.TodayChangePercent)</div>
+        </div>
+        <div class="tile">
+            <div class="label">Cash</div>
+            <div class="value">@Money(account?.Cash)</div>
+        </div>
+        <div class="tile">
+            <div class="label">Buying power</div>
+            <div class="value">@Money(account?.BuyingPower)</div>
+        </div>
+    </section>
+
+    <div class="grid">
+        @* ---------- Positions ---------- *@
+        <section class="card">
+            <h2>Positions</h2>
+            @if (positions is null)
+            {
+                <p class="muted">Loading…</p>
+            }
+            else if (positions.Count == 0)
+            {
+                <p class="muted">No open positions.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr><th>Symbol</th><th class="num">Qty</th><th class="num">Avg cost</th>
+                                <th class="num">Value</th><th class="num">P/L</th><th class="num">P/L %</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var p in positions)
+                            {
+                                <tr>
+                                    <td class="sym">@p.Symbol</td>
+                                    <td class="num">@p.Quantity.ToString("0.##")</td>
+                                    <td class="num">@Money(p.AverageCost)</td>
+                                    <td class="num">@Money(p.MarketValue)</td>
+                                    <td class="num @Sign(p.ProfitLoss)">@SignedMoney(p.ProfitLoss)</td>
+                                    <td class="num @Sign(p.ProfitLoss)">@Pct(p.ProfitLossPercent)</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+
+        @* ---------- Order form ---------- *@
+        <section class="card">
+            <h2>Place a paper market order</h2>
+            <div class="form">
+                <label>Symbol
+                    <input @bind="orderSymbol" @bind:event="oninput" placeholder="e.g. AAPL"
+                           disabled="@confirming" />
+                </label>
+                <label>Side
+                    <select @bind="orderSide" disabled="@confirming">
+                        <option value="@OrderSide.Buy">Buy</option>
+                        <option value="@OrderSide.Sell">Sell</option>
+                    </select>
+                </label>
+                <label>Whole shares
+                    <input type="number" min="1" step="1" @bind="orderQty" disabled="@confirming" />
+                </label>
+            </div>
+
+            @if (!confirming)
+            {
+                <button class="btn primary" @onclick="ReviewOrder">Review order</button>
+            }
+            else
+            {
+                <div class="confirm">
+                    <p>PAPER <strong>@orderSide @orderQty @NormalizedSymbol</strong> at market. Submit?</p>
+                    <button class="btn primary" @onclick="SubmitOrderAsync" disabled="@submitting">
+                        @(submitting ? "Submitting…" : "Confirm order")
+                    </button>
+                    <button class="btn" @onclick="() => confirming = false" disabled="@submitting">Cancel</button>
+                </div>
+            }
+
+            @if (orderMessage is not null)
+            {
+                <div class="alert @(orderOk ? "ok" : "error")">@orderMessage</div>
+            }
+        </section>
+    </div>
+
+    @* ---------- Watchlist ---------- *@
+    <section class="card">
+        <div class="card-head">
+            <h2>Watchlist</h2>
+            <form class="inline" @onsubmit="AddSymbolAsync">
+                <input @bind="newSymbol" placeholder="Add symbol" />
+                <button class="btn" type="submit">Add</button>
+            </form>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>Symbol</th><th class="num">Last</th><th class="num">SMA20</th>
+                        <th class="num">SMA50</th><th>Trend</th><th>Last 50 days</th><th></th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var symbol in watchlist)
+                    {
+                        watchRows.TryGetValue(symbol, out var row);
+                        <tr>
+                            <td class="sym">@symbol</td>
+                            @if (row is null)
+                            {
+                                <td colspan="5" class="muted">Loading…</td>
+                            }
+                            else if (row.Error is not null)
+                            {
+                                <td colspan="5" class="neg">@row.Error</td>
+                            }
+                            else
+                            {
+                                <td class="num">@Money(row.Last)</td>
+                                <td class="num">@Money(row.Sma20)</td>
+                                <td class="num">@Money(row.Sma50)</td>
+                                <td>
+                                    <span class="trend @(row.Sma20 > row.Sma50 ? "pos" : row.Sma20 < row.Sma50 ? "neg" : "")">
+                                        @row.Trend
+                                    </span>
+                                </td>
+                                <td>@Sparkline(row.RecentCloses)</td>
+                            }
+                            <td><button class="btn small" title="Remove" @onclick="() => RemoveSymbol(symbol)">✕</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @* ---------- Recent orders ---------- *@
+    <section class="card">
+        <h2>Recent orders</h2>
+        @if (orders is null)
+        {
+            <p class="muted">Loading…</p>
+        }
+        else if (orders.Count == 0)
+        {
+            <p class="muted">No orders yet.</p>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr><th>Submitted</th><th>Symbol</th><th>Side</th><th class="num">Qty</th>
+                            <th class="num">Filled</th><th class="num">Fill price</th><th>Status</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var o in orders)
+                        {
+                            <tr>
+                                <td>@o.SubmittedLocal?.ToString("MMM d h:mm tt")</td>
+                                <td class="sym">@o.Symbol</td>
+                                <td class="@(o.Side == "Buy" ? "pos" : "neg")">@o.Side</td>
+                                <td class="num">@o.Quantity?.ToString("0.##")</td>
+                                <td class="num">@o.FilledQuantity.ToString("0.##")</td>
+                                <td class="num">@Money(o.FilledPrice)</td>
+                                <td>@o.Status</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+
+    @if (lastUpdated is not null)
+    {
+        <p class="muted footer">Last updated @lastUpdated.Value.ToString("h:mm:ss tt") · IEX data feed (free plan)</p>
+    }
+    }
+</main>
+
+@code {
+    // Symbols to watch. Edit the defaults here; changes made in the page last until restart.
+    private readonly List<string> watchlist = ["SPY", "AAPL", "MSFT", "BND"];
+
+    private ClockInfo? clock;
+    private AccountInfo? account;
+    private IReadOnlyList<PositionInfo>? positions;
+    private IReadOnlyList<OrderInfo>? orders;
+    private readonly Dictionary<string, WatchlistRow> watchRows = new();
+    private string? error;
+    private bool loading;
+    private DateTime? lastUpdated;
+
+    private bool autoRefresh;
+    private CancellationTokenSource? refreshCts;
+
+    private string newSymbol = "";
+
+    private string orderSymbol = "";
+    private OrderSide orderSide = OrderSide.Buy;
+    private long orderQty = 1;
+    private bool confirming;
+    private bool submitting;
+    private string? orderMessage;
+    private bool orderOk;
+
+    private string NormalizedSymbol => orderSymbol.Trim().ToUpperInvariant();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Alpaca.HasKeys)
+        {
+            await RefreshAllAsync();
+        }
+    }
+
+    private async Task RefreshAllAsync()
+    {
+        if (loading) return;
+        loading = true;
+        error = null;
+        StateHasChanged();
+        try
+        {
+            var clockTask = Alpaca.GetClockAsync();
+            var accountTask = Alpaca.GetAccountAsync();
+            var positionsTask = Alpaca.GetPositionsAsync();
+            var ordersTask = Alpaca.GetRecentOrdersAsync();
+            var watchTask = Task.WhenAll(watchlist.ToList().Select(Alpaca.GetWatchlistRowAsync));
+
+            await Task.WhenAll(clockTask, accountTask, positionsTask, ordersTask, watchTask);
+
+            clock = clockTask.Result;
+            account = accountTask.Result;
+            positions = positionsTask.Result;
+            orders = ordersTask.Result;
+            foreach (var row in watchTask.Result) watchRows[row.Symbol] = row;
+            lastUpdated = DateTime.Now;
+        }
+        catch (Exception ex)
+        {
+            error = $"Error: {ex.Message}";
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void OnAutoRefreshChanged()
+    {
+        refreshCts?.Cancel();
+        refreshCts = null;
+        if (!autoRefresh) return;
+
+        refreshCts = new CancellationTokenSource();
+        _ = AutoRefreshLoopAsync(refreshCts.Token);
+    }
+
+    private async Task AutoRefreshLoopAsync(CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                await InvokeAsync(async () =>
+                {
+                    await RefreshAllAsync();
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task AddSymbolAsync()
+    {
+        var symbol = newSymbol.Trim().ToUpperInvariant();
+        newSymbol = "";
+        if (symbol.Length == 0 || watchlist.Contains(symbol)) return;
+
+        watchlist.Add(symbol);
+        watchRows[symbol] = await Alpaca.GetWatchlistRowAsync(symbol);
+    }
+
+    private void RemoveSymbol(string symbol)
+    {
+        watchlist.Remove(symbol);
+        watchRows.Remove(symbol);
+    }
+
+    private void ReviewOrder()
+    {
+        orderMessage = null;
+        if (NormalizedSymbol.Length == 0 || orderQty <= 0)
+        {
+            orderOk = false;
+            orderMessage = "Enter a symbol and a whole number of shares greater than 0.";
+            return;
+        }
+        confirming = true;
+    }
+
+    private async Task SubmitOrderAsync()
+    {
+        submitting = true;
+        try
+        {
+            orderMessage = await Alpaca.PlaceMarketOrderAsync(NormalizedSymbol, orderSide, orderQty);
+            orderOk = true;
+            confirming = false;
+            orderSymbol = "";
+            orderQty = 1;
+        }
+        catch (Exception ex)
+        {
+            orderMessage = $"Order failed: {ex.Message}";
+            orderOk = false;
+        }
+        finally
+        {
+            submitting = false;
+        }
+
+        if (orderOk)
+        {
+            // Give Alpaca a moment to process, then show the new order and positions.
+            await Task.Delay(1500);
+            await RefreshAllAsync();
+        }
+    }
+
+    // ---------- Formatting helpers ----------
+
+    private static string Money(decimal? v) => v?.ToString("C") ?? "—";
+
+    private static string SignedMoney(decimal? v) =>
+        v is null ? "—" : (v > 0 ? "+" : "") + v.Value.ToString("C");
+
+    private static string Pct(decimal? v) =>
+        v is null ? "—" : (v > 0 ? "+" : "") + v.Value.ToString("P2");
+
+    private static string Sign(decimal? v) => v > 0 ? "pos" : v < 0 ? "neg" : "";
+
+    private static RenderFragment Sparkline(IReadOnlyList<decimal> closes) => builder =>
+    {
+        if (closes.Count < 2) return;
+        const double w = 120, h = 28;
+        var min = (double)closes.Min();
+        var max = (double)closes.Max();
+        var range = max - min == 0 ? 1 : max - min;
+        var points = string.Join(" ", closes.Select((c, i) =>
+            $"{i * w / (closes.Count - 1):0.#},{h - ((double)c - min) / range * (h - 2) - 1:0.#}"));
+        var cls = closes[^1] >= closes[0] ? "spark pos" : "spark neg";
+
+        builder.OpenElement(0, "svg");
+        builder.AddAttribute(1, "class", cls);
+        builder.AddAttribute(2, "viewBox", $"0 0 {w} {h}");
+        builder.AddAttribute(3, "width", w);
+        builder.AddAttribute(4, "height", h);
+        builder.OpenElement(5, "polyline");
+        builder.AddAttribute(6, "points", points);
+        builder.CloseElement();
+        builder.CloseElement();
+    };
+
+    public void Dispose() => refreshCts?.Cancel();
+}

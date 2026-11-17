@@ -7,6 +7,13 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- The Blazor dashboard is a separate project; keep its files out of the console app. -->
+  <ItemGroup>
+    <Compile Remove="Dashboard/**" />
+    <Content Remove="Dashboard/**" />
+    <None Remove="Dashboard/**" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Alpaca.Markets" Version="8.0.1" />
   </ItemGroup>
