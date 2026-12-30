@@ -412,8 +412,8 @@
         var min = (double)closes.Min();
         var max = (double)closes.Max();
         var range = max - min == 0 ? 1 : max - min;
-        var points = string.Join(" ", closes.Select((c, i) =>
-            $"{i * w / (closes.Count - 1):0.#},{h - ((double)c - min) / range * (h - 2) - 1:0.#}"));
+        var points = string.Join(" ", closes.Select((c, i) => FormattableString.Invariant(
+            $"{i * w / (closes.Count - 1):0.#},{h - ((double)c - min) / range * (h - 2) - 1:0.#}")));
         var cls = closes[^1] >= closes[0] ? "spark pos" : "spark neg";
 
         builder.OpenElement(0, "svg");
