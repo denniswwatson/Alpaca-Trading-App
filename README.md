@@ -1,6 +1,6 @@
 # AlpacaStarter
 
-A small .NET 8 console app built on the Alpaca .NET SDK (`Alpaca.Markets` 8.0.1).
+A small .NET 10 console app built on the Alpaca .NET SDK (`Alpaca.Markets` 8.0.1).
 It is hard-wired to **paper trading** (fake money).
 
 ## Setup
@@ -50,7 +50,7 @@ The dashboard shows:
 
 How it works, written up on my site:
 
-- [A paper trading dashboard in .NET 8 with Alpaca and Blazor](https://denniswwatson.com/alpaca-paper-trading-dotnet/): setup, market data and moving averages
+- [A paper trading dashboard in .NET 10 with Alpaca and Blazor](https://denniswwatson.com/alpaca-paper-trading-dotnet/): setup, market data and moving averages
 - [Placing and tracking Alpaca paper orders in C#](https://denniswwatson.com/alpaca-orders-positions-dotnet/): orders, fills and positions
 
 By [Dennis W. Watson](https://denniswwatson.com/).
