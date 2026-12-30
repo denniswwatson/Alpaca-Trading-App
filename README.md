@@ -46,6 +46,15 @@ The dashboard shows:
 - Your 10 most recent orders
 - A Refresh button and optional 30-second auto-refresh
 
+## Build notes
+
+How it works, written up on my site:
+
+- [A paper trading dashboard in .NET 8 with Alpaca and Blazor](https://denniswwatson.com/alpaca-paper-trading-dotnet/): setup, market data and moving averages
+- [Placing and tracking Alpaca paper orders in C#](https://denniswwatson.com/alpaca-orders-positions-dotnet/): orders, fills and positions
+
+By [Dennis W. Watson](https://denniswwatson.com/).
+
 ## Notes
 
 - Uses the free IEX data feed, so it works on Alpaca's free plan.
